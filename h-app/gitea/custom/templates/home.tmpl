@@ -1,0 +1,24 @@
+{{/* SPDX-License-Identifier: Apache-2.0 */}}
+{{/* Copyright 2026 h-network */}}
+{{template "base/head" .}}
+<div role="main" aria-label="{{if .IsSigned}}{{ctx.Locale.Tr "dashboard"}}{{else}}{{ctx.Locale.Tr "home_title"}}{{end}}" class="page-content home">
+	<div class="tw-my-12 tw-px-8">
+		<div class="center">
+			<img class="logo" width="144" height="144" src="{{AssetUrlPrefix}}/img/logo.svg" alt="{{AppName}}">
+			<div class="hero tw-mt-4">
+				<h1 class="ui icon header title tw-text-balance">
+					{{AppName}}
+				</h1>
+				<div class="tw-mt-6">
+					<a class="ui primary button" href="{{AppSubUrl}}/user/login">
+						{{svg "octicon-sign-in"}} {{ctx.Locale.Tr "sign_in"}}
+					</a>
+					<a class="ui button" href="{{AppSubUrl}}/explore/repos">
+						{{svg "octicon-repo"}} {{ctx.Locale.Tr "explore"}}
+					</a>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+{{template "base/footer" .}}

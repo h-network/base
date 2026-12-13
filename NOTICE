@@ -1,8 +1,9 @@
 This project is licensed by H-Network under the terms in `LICENSE` (Apache License 2.0).
 
 The Apache License covers the original files in this repository: the
-Dockerfile, compose file, the smokeTest script, tmux configuration, workflow,
-and documentation.
+Dockerfile, compose file, the smokeTest, h-gitea and h-entrypoint scripts,
+custom Gitea SVG assets/templates, tmux configuration, workflow, and
+documentation.
 
 It does NOT cover the third-party software that the build installs into the
 container image. That software is redistributed under its own separate terms,
@@ -26,6 +27,12 @@ which are NOT covered by this project's license:
 
 - GitHub CLI (`gh`), installed from GitHub's apt repository (https://github.com/cli/cli) —
   MIT License. Copyright (c) GitHub, Inc.
+
+- Gitea (`gitea`) (https://github.com/go-gitea/gitea) —
+  MIT License. Copyright (c) The Gitea Authors.
+
+- Gitea CLI (`gt`) (https://gitea.com/gitea/cli) —
+  MIT License. Copyright (c) The Gitea Authors.
 
 - Claude Code (`claude`) (https://github.com/anthropics/claude-code) —
   Proprietary, vendor-provided software subject to Anthropic's Commercial Terms

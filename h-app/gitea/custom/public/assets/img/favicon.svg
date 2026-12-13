@@ -1,0 +1,10 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 h-network -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="h-network/base git">
+  <polygon points="32,3.5 56.7,17.75 56.7,46.25 32,60.5 7.3,46.25 7.3,17.75" fill="#0d1117" stroke="#22C55E" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M22.5 18.5 V45.5" fill="none" stroke="#22C55E" stroke-width="5" stroke-linecap="round"/>
+  <path d="M22.5 35 C22.5 25.5 41.5 25.5 41.5 35 V45.5" fill="none" stroke="#56D4DD" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="22.5" cy="18.5" r="4" fill="#22C55E"/>
+  <circle cx="22.5" cy="45.5" r="4" fill="#22C55E"/>
+  <circle cx="41.5" cy="45.5" r="4" fill="#56D4DD"/>
+</svg>
