@@ -28,7 +28,7 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   workflow_dispatch:
   schedule:
     # Hourly watch of h-agent. Cheap: an unchanged commit skips the build (see
