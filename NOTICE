@@ -2,7 +2,7 @@ This project is licensed by H-Network under the terms in `LICENSE` (Apache Licen
 
 The Apache License covers the original files in this repository: the
 Dockerfile, compose file, the smokeTest, h-gitea and h-entrypoint scripts,
-custom Gitea SVG assets/templates, tmux configuration, workflow, and
+custom Gitea logo assets/templates, tmux configuration, workflow, and
 documentation.
 
 It does NOT cover the third-party software that the build installs into the

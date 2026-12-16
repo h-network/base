@@ -311,7 +311,7 @@ assets, and the repo/Bleve search indexers. Kept: Code, Issues, Pull Requests,
 Releases, HTTP Git, REST API, and `gt`.
 
 Custom logos live in `/usr/share/h-gitea/custom/public/assets/img/`
-(`logo.svg`, `favicon.svg`) and remain separate from `GITEA_WORK_DIR`, so
+(`logo.svg`, `favicon.svg`, `favicon.png` — the round H-N mark — and the home-page `logo-neon.png`) and remain separate from `GITEA_WORK_DIR`, so
 mounting a data volume does not shadow them — and a downstream project can
 override them by mounting its own directory or setting `GITEA_CUSTOM`.
 
@@ -426,7 +426,7 @@ compose.yaml                build + run, named volumes
 h-app/smoketest.sh          → /usr/local/bin/smokeTest, and run during the build
 h-app/gitea.sh              → /usr/local/bin/h-gitea, manages optional minimal Gitea
 h-app/entrypoint.sh         → /usr/local/bin/h-entrypoint (pass-through unless GITEA_ENABLED=1)
-h-app/gitea/custom/         → /usr/share/h-gitea/custom/ (custom SVG logos + minimal home template)
+h-app/gitea/custom/         → /usr/share/h-gitea/custom/ (custom logos + minimal home template)
 h-app/tmux.conf             → ~/.tmux.conf (branded status badge + window title)
 h-app/motd                  → /usr/local/bin/h-motd, the login banner
 .github/workflows/build.yml builds, watches h-agent, and publishes to GHCR

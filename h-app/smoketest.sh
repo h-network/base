@@ -61,6 +61,7 @@ done
 check "gitea custom logo is installed" test -s /usr/share/h-gitea/custom/public/assets/img/logo.svg
 check "gitea custom favicon is installed" test -s /usr/share/h-gitea/custom/public/assets/img/favicon.svg
 check "gitea custom home template is installed" test -s /usr/share/h-gitea/custom/templates/home.tmpl
+check "gitea custom home logo is installed" test -s /usr/share/h-gitea/custom/public/assets/img/logo-neon.png
 
 # Config the CLIs read at startup. Malformed JSON here is not a parse error the
 # user sees — the CLI falls back to defaults or stops on the dialog these files
