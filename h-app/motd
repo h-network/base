@@ -26,7 +26,8 @@ printf '\n'
 printf '  %sh-network/base // general-purpose dev container for the agent CLIs%s\n' "$c" "$r"
 printf '\n'
 printf '  %sAgents%s     claude · codex · agy\n' "$d" "$r"
-printf '  %sHelpers%s    seedProfile · setupConfigDir · h-agent-capture\n' "$d" "$r"
+printf '  %sHelpers%s    seedProfile · setupConfigDir · h-agent-capture · h-gitea\n' "$d" "$r"
+printf '  %sGit%s        gitea (off; GITEA_ENABLED=1) · gt\n' "$d" "$r"
 printf '  %sStart%s      h-agent\n' "$d" "$r"
 printf '  %sWorkspace%s  /workspace\n' "$d" "$r"
 printf '  %sDocs%s       github.com/h-network/base\n' "$d" "$r"

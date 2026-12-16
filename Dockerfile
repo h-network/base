@@ -8,8 +8,9 @@
 #
 # Runs as the `ubuntu` user (uid 1000) that the base image already ships — not
 # root, because the agent CLIs misbehave there (Claude Code refuses
-# --dangerously-skip-permissions under root). No entrypoint, no uid juggling:
-# uid 1000 is the first user on a stock Ubuntu host, so bind mounts line up.
+# --dangerously-skip-permissions under root). Lightweight pass-through
+# entrypoint (no uid juggling): uid 1000 is the first user on a stock Ubuntu
+# host, so bind mounts line up.
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -40,6 +41,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3-venv \
         python3-pip \
         build-essential \
+        xz-utils \
     && locale-gen en_US.UTF-8 \
     # vim-tiny installs as /usr/bin/vim.tiny and only registers `vi`
     && update-alternatives --install /usr/bin/vim vim /usr/bin/vim.tiny 10 \
@@ -54,6 +56,27 @@ RUN install -d -m 755 /etc/apt/keyrings \
          > /etc/apt/sources.list.d/github-cli.list \
     && apt-get update && apt-get install -y --no-install-recommends gh \
     && rm -rf /var/lib/apt/lists/*
+
+# Optional minimal Gitea server + `gt` CLI. Installed here (before the h-agent
+# layer so hourly h-agent rebuilds keep these layers cached), but disabled by
+# default — enable at container startup via GITEA_ENABLED=1 or `h-gitea start`.
+# Both binaries are pinned and verified against upstream SHA-256 checksums.
+ARG GITEA_VERSION=28.4.0
+RUN set -eux \
+    && arch="$(dpkg --print-architecture)" \
+    && file="gitea-${GITEA_VERSION}-linux-${arch}.xz" \
+    && base_url="https://github.com/go-gitea/gitea/releases/download/v${GITEA_VERSION}" \
+    && tmp="$(mktemp -d)" \
+    && curl -fsSL -o "${tmp}/${file}" "${base_url}/${file}" \
+    && curl -fsSL -o "${tmp}/${file}.sha256" "${base_url}/${file}.sha256" \
+    && (cd "${tmp}" && sha256sum -c "${file}.sha256") \
+    && xz -dc "${tmp}/${file}" > /usr/local/bin/gitea \
+    && chmod 755 /usr/local/bin/gitea \
+    && rm -rf "${tmp}"
+
+ARG GITEA_CLI_VERSION=2.1.0
+RUN curl -fsSL "https://gitea.com/gitea/cli/raw/tag/v${GITEA_CLI_VERSION}/scripts/install.sh" \
+    | GITEA_CLI_VERSION="${GITEA_CLI_VERSION}" GITEA_CLI_INSTALL_DIR=/usr/local/bin sh
 
 # The `ubuntu` user already exists at uid 1000 and is in the sudo group; it just
 # needs a NOPASSWD rule (sudo isn't in the base image) and a workspace.
@@ -90,7 +113,10 @@ RUN cd /workspace \
 # records the third-party software in the image, TRADEMARKS.md the mark policy.
 USER root
 COPY h-app/smoketest.sh /usr/local/bin/smokeTest
-RUN chmod 755 /usr/local/bin/smokeTest
+COPY h-app/gitea.sh /usr/local/bin/h-gitea
+COPY h-app/entrypoint.sh /usr/local/bin/h-entrypoint
+COPY h-app/gitea/custom /usr/share/h-gitea/custom
+RUN chmod 755 /usr/local/bin/smokeTest /usr/local/bin/h-gitea /usr/local/bin/h-entrypoint
 
 # Login banner (h-app/motd), shown once per interactive terminal via a hook in
 # /etc/bash.bashrc. Gated to interactive shells on a TTY and to once per session
@@ -126,4 +152,5 @@ LABEL org.opencontainers.image.title="h-network/base" \
       org.opencontainers.image.licenses="Apache-2.0"
 
 WORKDIR /workspace
+ENTRYPOINT ["/usr/local/bin/h-entrypoint"]
 CMD ["/bin/bash"]

@@ -79,7 +79,8 @@ ref specifies. A published tag is frozen at whenever it was built.
 |---|---|
 | **Agent CLIs** | `claude`, `codex`, `agy` — via [h-agent](https://github.com/h-network/h-agent) |
 | **Agent helpers** | `h-agent`, `seedProfile`, `setupConfigDir`, `h-agent-capture` — via h-agent |
-| **Dev** | `git`, `gh`, `python3`, `python3-venv`, `python3-pip`, `build-essential`, `jq`, `perl` |
+| **Dev** | `git`, `gh`, `gt`, `python3`, `python3-venv`, `python3-pip`, `build-essential`, `jq`, `perl`, `xz-utils` |
+| **Optional services** | `gitea` (minimal, branded, **off by default** — enable with `GITEA_ENABLED=1` or `h-gitea`) |
 | **Shell** | `tmux` (configured), `vim-tiny`, `openssh-client`, `sudo` |
 | **Base** | `ubuntu:24.04`, UTF-8 locale; `smokeTest` for image self-check |
 
@@ -249,6 +250,71 @@ It waits up to 90 seconds (`PROBE_TIMEOUT`) and reports "no answer" separately
 from "not usable": a model loading cold can take tens of seconds, and treating
 that as a verdict on the endpoint sends you to debug the wrong thing.
 
+### `h-gitea` — optional minimal local Gitea server (off by default)
+
+A stripped-down, self-contained Gitea server (SQLite, offline mode, dark theme,
+custom `h-network/base` logos, and the `gt` CLI) is installed in the image but
+**disabled by default**. When you use this image in another project (for
+example, as a dedicated air-gapped local Git server you can also inspect in a
+browser), enable it via `GITEA_ENABLED=1` and define connectivity (ports,
+networks, URL, persistence) in that project's `compose.yaml`:
+
+```yaml
+services:
+  dev:
+    image: ghcr.io/h-network/base:latest
+    environment:
+      - GITEA_ENABLED=1
+      - GITEA_HTTP_ADDR=0.0.0.0
+      - GITEA_HTTP_PORT=3000
+      - GITEA_DOMAIN=localhost
+      - GITEA_ROOT_URL=http://localhost:3000/
+      - GITEA_ADMIN_USER=admin
+      - GITEA_ADMIN_PASSWORD=change-me
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - gitea-data:/home/ubuntu/.local/share/gitea
+```
+
+Or manage it manually inside any running container:
+
+```bash
+h-gitea start    # initialize DB + admin if needed, start in background
+h-gitea status   # check running state and URL
+h-gitea logs -f  # follow logs
+h-gitea stop     # stop background server
+h-gitea run      # run in foreground (useful as a dedicated container CMD)
+```
+
+| variable | |
+|---|---|
+| `GITEA_ENABLED` | `0` (default) off; `1` starts Gitea on container boot via `h-entrypoint` |
+| `GITEA_HTTP_ADDR` | bind address (default `0.0.0.0`) |
+| `GITEA_HTTP_PORT` | HTTP listen port (default `3000`) |
+| `GITEA_DOMAIN` | external domain (default `localhost`) |
+| `GITEA_ROOT_URL` | external root URL (default `http://<domain>:<port>/`) |
+| `GITEA_SSH_ENABLED` | `0` (default) HTTP-only; `1` enables Gitea's built-in SSH server |
+| `GITEA_SSH_PORT` | built-in SSH port when enabled (default `2222`) |
+| `GITEA_APP_NAME` | site title in UI (default `h-network/base`) |
+| `GITEA_ADMIN_USER` | auto-seeded admin username; set empty to skip (default `admin`) |
+| `GITEA_ADMIN_PASSWORD` | auto-seeded admin password (default `h-network-local`) |
+| `GITEA_ADMIN_EMAIL` | auto-seeded admin email (default `admin@local.dev`) |
+| `GITEA_WORK_DIR` | runtime data/DB/repos dir (default `~/.local/share/gitea`) |
+| `GITEA_CUSTOM` | custom logos/templates dir (default `/usr/share/h-gitea/custom`) |
+| `GITEA_CONFIG` | optional path to a user-managed `app.ini` (disables auto-generation) |
+
+Stripped by default for a minimal, air-gapped footprint: Actions, Packages,
+Federation, LFS, Wiki, Projects, Mirrors, Migrations, Stars, Webhooks, Git
+hooks, Time tracking, Mailer, OpenID, self-registration, Gravatar/external
+assets, and the repo/Bleve search indexers. Kept: Code, Issues, Pull Requests,
+Releases, HTTP Git, REST API, and `gt`.
+
+Custom logos live in `/usr/share/h-gitea/custom/public/assets/img/`
+(`logo.svg`, `favicon.svg`, `favicon.png` — the round H-N mark — and the home-page `logo-neon.png`) and remain separate from `GITEA_WORK_DIR`, so
+mounting a data volume does not shadow them — and a downstream project can
+override them by mounting its own directory or setting `GITEA_CUSTOM`.
+
 ### `smokeTest` — check the entry points still exist
 
 ```bash
@@ -358,6 +424,9 @@ NOTICE                      what the licence covers, and what it does not
 TRADEMARKS.md               trademark policy for the project name
 compose.yaml                build + run, named volumes
 h-app/smoketest.sh          → /usr/local/bin/smokeTest, and run during the build
+h-app/gitea.sh              → /usr/local/bin/h-gitea, manages optional minimal Gitea
+h-app/entrypoint.sh         → /usr/local/bin/h-entrypoint (pass-through unless GITEA_ENABLED=1)
+h-app/gitea/custom/         → /usr/share/h-gitea/custom/ (custom logos + minimal home template)
 h-app/tmux.conf             → ~/.tmux.conf (branded status badge + window title)
 h-app/motd                  → /usr/local/bin/h-motd, the login banner
 .github/workflows/build.yml builds, watches h-agent, and publishes to GHCR
@@ -400,6 +469,8 @@ packages. That split is what makes a rebuild the way to refresh things.
 | [Codex CLI](https://github.com/openai/codex) | `codex` | via h-agent's installer (version pinned by h-agent) | Apache 2.0 |
 | [Antigravity CLI](https://antigravity.google/) | `agy` | via h-agent's installer (latest) | Google Antigravity Terms |
 | [GitHub CLI](https://github.com/cli/cli) | `gh` | GitHub's apt repo (installed by base) | MIT |
+| [Gitea](https://github.com/go-gitea/gitea) | `gitea` (optional local Git server, off by default) | GitHub release binary + SHA-256 (pinned by `GITEA_VERSION`) | MIT |
+| [Gitea CLI](https://gitea.com/gitea/cli) | `gt` | upstream installer + SHA-256 (pinned by `GITEA_CLI_VERSION`) | MIT |
 | [Ubuntu 24.04](https://ubuntu.com/) | base image + packages | Docker Hub / apt (base) | mixed, per-package |
 
 Because the CLIs now come through h-agent, `H_AGENT_VERSION` pins the **entire**
@@ -417,11 +488,12 @@ grant. Full terms are in [`NOTICE`](NOTICE).
 `org.opencontainers.image.licenses=Apache-2.0`. Brand names and marks are
 governed by [`TRADEMARKS.md`](TRADEMARKS.md).
 
-That covers this repository's own files — the Dockerfile, the `smokeTest`
-script and the tmux config. It does **not** cover what the build installs into the image:
-Ubuntu's packages, `gh`, the [h-agent](#-imported-projects) helpers, and the
-three agent CLIs all keep their own terms. [`NOTICE`](NOTICE) has the details,
-and the licence files ship inside the image at `/usr/share/doc/h-network-base/`.
+That covers this repository's own files — the Dockerfile, `smokeTest`,
+`h-gitea`, `h-entrypoint`, custom Gitea assets, and the tmux config. It does
+**not** cover what the build installs into the image: Ubuntu's packages, `gh`,
+`gitea`, `gt`, the [h-agent](#-imported-projects) helpers, and the three agent
+CLIs all keep their own terms. [`NOTICE`](NOTICE) has the details, and the
+licence files ship inside the image at `/usr/share/doc/h-network-base/`.
 
 > [!NOTE]
 > The agent CLIs are not open-source components, and the h-agent helpers are
