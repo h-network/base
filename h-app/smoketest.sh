@@ -45,6 +45,9 @@ check "h-agent probeProvider --help exits 0" h-agent probeProvider --help
 check "seedProfile --help exits 0" seedProfile --help
 check "setupConfigDir --help exits 0" setupConfigDir --help
 check "h-gitea --help exits 0" h-gitea --help
+check "h-bao --help exits 0" h-bao --help
+check "h-addon --help exits 0" h-addon --help
+check "h-addon list exits 0" h-addon list
 check "h-entrypoint is executable" test -x /usr/local/bin/h-entrypoint
 
 # On PATH, not merely installed: the CLIs live under $HOME and reach PATH via
@@ -54,10 +57,15 @@ for cli in claude codex agy; do
     check "$cli is on PATH" command -v "$cli"
 done
 
-# Optional local Gitea server + `gt` CLI and branded custom assets.
-for cli in gitea gt; do
-    check "$cli is on PATH" command -v "$cli"
+# Branded Gitea assets ship in the image either way (tiny); the server does not.
+# Optional add-ons (gitea, gt, bao) are not in the default image, so they are
+# only checked when something installed them (ADDONS build arg, or h-addon).
+for cli in gitea gt bao; do
+    if command -v "$cli" >/dev/null 2>&1; then
+        check "$cli (add-on) runs" "$cli" --version
+    fi
 done
+check "add-on install dir exists and is writable" test -w "$HOME/.addons/bin"
 check "gitea custom logo is installed" test -s /usr/share/h-gitea/custom/public/assets/img/logo.svg
 check "gitea custom favicon is installed" test -s /usr/share/h-gitea/custom/public/assets/img/favicon.svg
 check "gitea custom home template is installed" test -s /usr/share/h-gitea/custom/templates/home.tmpl

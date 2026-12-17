@@ -4,8 +4,10 @@
 #
 # h-gitea — manage the optional, minimal local Gitea server bundled in base.
 #
-# Installed to /usr/local/bin/h-gitea. Off by default; enable automatically at
-# container startup with GITEA_ENABLED=1 (via h-entrypoint), or control it
+# Installed to /usr/local/bin/h-gitea. Gitea itself is an add-on that is not in
+# the default image: `h-addon install gitea` (GITEA_ENABLED=1 does that on first
+# boot). Off by default; enable at container startup with GITEA_ENABLED=1 (via
+# h-entrypoint), or control it
 # manually with:
 #
 #   h-gitea start | stop | restart | status | run | logs
@@ -14,7 +16,12 @@
 # intended to be configured by the consuming project's compose file.
 set -euo pipefail
 
-GITEA_BIN="${GITEA_BIN:-/usr/local/bin/gitea}"
+# gitea is an add-on (`h-addon install gitea`): on PATH when installed at build
+# time or at runtime, else in the runtime add-on dir.
+GITEA_BIN="${GITEA_BIN:-$(command -v gitea 2>/dev/null || true)}"
+if [ -z "$GITEA_BIN" ] && [ -x "${H_ADDON_DIR:-${HOME}/.addons}/bin/gitea" ]; then
+    GITEA_BIN="${H_ADDON_DIR:-${HOME}/.addons}/bin/gitea"
+fi
 GITEA_WORK_DIR="${GITEA_WORK_DIR:-${HOME}/.local/share/gitea}"
 GITEA_CUSTOM="${GITEA_CUSTOM:-/usr/share/h-gitea/custom}"
 GITEA_CONFIG="${GITEA_CONFIG:-}"
@@ -78,6 +85,13 @@ Environment variables:
   GITEA_CONFIG          Path to a user-managed app.ini (skips auto-generation)
   GITEA_LOG_LEVEL       Log level: Trace, Debug, Info, Warn, Error (default: Warn)
 EOF
+}
+
+require_bin() {
+    if [ -z "$GITEA_BIN" ] || [ ! -x "$GITEA_BIN" ]; then
+        echo "h-gitea: gitea is not installed — run: h-addon install gitea" >&2
+        exit 1
+    fi
 }
 
 gitea_cmd() {
@@ -271,6 +285,7 @@ probe_host() {
 
 cmd_start() {
     local existing
+    require_bin
     if existing="$(get_pid)"; then
         echo "h-gitea: already running (pid ${existing}, ${GITEA_ROOT_URL})" >&2
         return 0
@@ -305,6 +320,7 @@ cmd_start() {
 }
 
 cmd_run() {
+    require_bin
     init_gitea
     exec env GITEA_WORK_DIR="$GITEA_WORK_DIR" GITEA_CUSTOM="$GITEA_CUSTOM" \
         "$GITEA_BIN" web -c "$CONFIG_FILE"

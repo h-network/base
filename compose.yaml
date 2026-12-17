@@ -31,9 +31,11 @@ services:
 
     environment:
       - TERM=xterm-256color
-      # Optional minimal local Gitea server (off by default). In a downstream
-      # project, set GITEA_ENABLED=1 and define your ports/networks/volumes.
+      # Optional add-ons (not in the image; installed on first boot, needs
+      # network). In a downstream project, set these and define your
+      # ports/networks/volumes, e.g. an `addons:/home/ubuntu/.addons` volume.
       # - GITEA_ENABLED=1
+      # - BAO_ENABLED=1
 
     stdin_open: true
     tty: true

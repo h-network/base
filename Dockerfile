@@ -57,26 +57,20 @@ RUN install -d -m 755 /etc/apt/keyrings \
     && apt-get update && apt-get install -y --no-install-recommends gh \
     && rm -rf /var/lib/apt/lists/*
 
-# Optional minimal Gitea server + `gt` CLI. Installed here (before the h-agent
-# layer so hourly h-agent rebuilds keep these layers cached), but disabled by
-# default — enable at container startup via GITEA_ENABLED=1 or `h-gitea start`.
-# Both binaries are pinned and verified against upstream SHA-256 checksums.
-ARG GITEA_VERSION=28.4.0
-RUN set -eux \
-    && arch="$(dpkg --print-architecture)" \
-    && file="gitea-${GITEA_VERSION}-linux-${arch}.xz" \
-    && base_url="https://github.com/go-gitea/gitea/releases/download/v${GITEA_VERSION}" \
-    && tmp="$(mktemp -d)" \
-    && curl -fsSL -o "${tmp}/${file}" "${base_url}/${file}" \
-    && curl -fsSL -o "${tmp}/${file}.sha256" "${base_url}/${file}.sha256" \
-    && (cd "${tmp}" && sha256sum -c "${file}.sha256") \
-    && xz -dc "${tmp}/${file}" > /usr/local/bin/gitea \
-    && chmod 755 /usr/local/bin/gitea \
-    && rm -rf "${tmp}"
-
-ARG GITEA_CLI_VERSION=2.1.0
-RUN curl -fsSL "https://gitea.com/gitea/cli/raw/tag/v${GITEA_CLI_VERSION}/scripts/install.sh" \
-    | GITEA_CLI_VERSION="${GITEA_CLI_VERSION}" GITEA_CLI_INSTALL_DIR=/usr/local/bin sh
+# Optional add-ons (Gitea + `gt`, OpenBao) are NOT in the default image, to keep
+# it small. Install them in a running container with `h-addon install gitea bao`
+# (or set GITEA_ENABLED=1 / BAO_ENABLED=1), or bake them in at build time:
+#   docker build --build-arg ADDONS="gitea bao" .
+# Placed before the h-agent layer so hourly h-agent rebuilds keep it cached.
+# Versions come from h-addon; GITEA_VERSION, GITEA_CLI_VERSION and BAO_VERSION
+# override them. Every download is verified against the upstream SHA-256.
+COPY h-app/addon.sh /usr/local/bin/h-addon
+RUN chmod 755 /usr/local/bin/h-addon
+ARG ADDONS=""
+ARG GITEA_VERSION=""
+ARG GITEA_CLI_VERSION=""
+ARG BAO_VERSION=""
+RUN if [ -n "${ADDONS}" ]; then h-addon install ${ADDONS}; fi
 
 # The `ubuntu` user already exists at uid 1000 and is in the sudo group; it just
 # needs a NOPASSWD rule (sudo isn't in the base image) and a workspace.
@@ -101,11 +95,16 @@ RUN echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu \
 # h-agent is licensed separately (PolyForm Noncommercial 1.0.0) — see NOTICE.
 USER ubuntu
 ENV HOME=/home/ubuntu
-ENV PATH="/home/ubuntu/.local/bin:${PATH}"
+ENV PATH="/home/ubuntu/.local/bin:/home/ubuntu/.addons/bin:${PATH}"
 ARG H_AGENT_VERSION=main
 RUN cd /workspace \
     && curl -fsSL "https://raw.githubusercontent.com/h-network/h-agent/${H_AGENT_VERSION}/install.sh" \
        | H_AGENT_VERSION="${H_AGENT_VERSION}" PREFIX="$HOME/.local" bash
+
+# Add-on locations, created here so a named volume mounted on any of them
+# inherits ubuntu ownership instead of coming up root-owned: ~/.addons holds
+# runtime-installed add-on binaries, the other two the add-ons' data.
+RUN mkdir -p "$HOME/.addons/bin" "$HOME/.local/share/gitea" "$HOME/.local/share/bao"
 
 # base's own files. smokeTest verifies the finished image (build-time QA, so it
 # belongs to base, not h-agent) and goes on PATH so it can be re-run in a live
@@ -114,9 +113,10 @@ RUN cd /workspace \
 USER root
 COPY h-app/smoketest.sh /usr/local/bin/smokeTest
 COPY h-app/gitea.sh /usr/local/bin/h-gitea
+COPY h-app/bao.sh /usr/local/bin/h-bao
 COPY h-app/entrypoint.sh /usr/local/bin/h-entrypoint
 COPY h-app/gitea/custom /usr/share/h-gitea/custom
-RUN chmod 755 /usr/local/bin/smokeTest /usr/local/bin/h-gitea /usr/local/bin/h-entrypoint
+RUN chmod 755 /usr/local/bin/smokeTest /usr/local/bin/h-gitea /usr/local/bin/h-bao /usr/local/bin/h-entrypoint
 
 # Login banner (h-app/motd), shown once per interactive terminal via a hook in
 # /etc/bash.bashrc. Gated to interactive shells on a TTY and to once per session

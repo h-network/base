@@ -79,12 +79,13 @@ ref specifies. A published tag is frozen at whenever it was built.
 |---|---|
 | **Agent CLIs** | `claude`, `codex`, `agy` — via [h-agent](https://github.com/h-network/h-agent) |
 | **Agent helpers** | `h-agent`, `seedProfile`, `setupConfigDir`, `h-agent-capture` — via h-agent |
-| **Dev** | `git`, `gh`, `gt`, `python3`, `python3-venv`, `python3-pip`, `build-essential`, `jq`, `perl`, `xz-utils` |
-| **Optional services** | `gitea` (minimal, branded, **off by default** — enable with `GITEA_ENABLED=1` or `h-gitea`) |
+| **Dev** | `git`, `gh`, `python3`, `python3-venv`, `python3-pip`, `build-essential`, `jq`, `perl`, `xz-utils` |
+| **Optional add-ons** | `gitea` + `gt` (a minimal Git server) and `bao` (an OpenBao secrets server) — **not in the image**; install with `h-addon install gitea bao` |
 | **Shell** | `tmux` (configured), `vim-tiny`, `openssh-client`, `sudo` |
 | **Base** | `ubuntu:24.04`, UTF-8 locale; `smokeTest` for image self-check |
 
-Roughly 480 MB.
+Roughly 480 MB. The add-ons are left out on purpose: Gitea + `gt` + OpenBao would
+add about 320 MB, so you pull them in only when you need them ([`h-addon`](#h-addon--install-the-optional-servers)).
 
 ## 🧰 Helpers
 
@@ -250,11 +251,95 @@ It waits up to 90 seconds (`PROBE_TIMEOUT`) and reports "no answer" separately
 from "not usable": a model loading cold can take tens of seconds, and treating
 that as a verdict on the endpoint sends you to debug the wrong thing.
 
+### `h-addon` — install the optional servers
+
+Gitea (with `gt`) and OpenBao are **not in the default image**. Install them in a
+running container, or bake them in at build time:
+
+```bash
+h-addon list                      # what is installed
+h-addon install gitea bao         # pinned, SHA-256-verified, no root needed
+h-addon remove bao                # remove the binaries (data is left alone)
+
+docker build --build-arg ADDONS="gitea bao" -t base:full .   # baked in, for offline use
+```
+
+Runtime installs go to `~/.addons/bin` (on `PATH`); put a volume on
+`/home/ubuntu/.addons` and they survive container restarts. Build-time installs
+go to `/usr/local/bin`. `GITEA_VERSION`, `GITEA_CLI_VERSION` and `BAO_VERSION`
+override the pinned versions. Setting `GITEA_ENABLED=1` or `BAO_ENABLED=1` on the
+container installs the add-on on first boot (so it needs network) and starts it.
+
+The first install needs network access. For an air-gapped host, build an image with
+`ADDONS` set instead.
+
+### `h-bao` — optional minimal local secrets server (OpenBao)
+
+A single-node [OpenBao](https://openbao.org) vault so scripts and agents read
+secrets through an API instead of `.env` files, with encryption at rest and one
+place to manage them. Install it with `h-addon install bao`, then:
+
+```bash
+h-bao start          # first start initialises + unseals, mounts secret/ (KV v2)
+h-bao status
+h-bao env            # export lines: BAO_ADDR and the agents' read-only token
+h-bao token root     # the root token, to add secrets (also: the web UI on the port)
+h-bao stop
+h-bao run            # foreground, for a container whose command is the vault
+```
+
+```bash
+# an admin puts a secret in ...
+BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN="$(h-bao token root)" bao kv put secret/agents/db password=...
+# ... and a script or agent reads it back
+eval "$(h-bao env)" && bao kv get -field=password secret/agents/db
+```
+
+One KV v2 mount (`secret/`), one policy (`agents`, read-only on `secret/agents/*`)
+and one token for it. State is kept in `~/.local/share/bao` (put a volume on it):
+raft storage, plus `init.json` (the single unseal key and the root token, mode
+0600) and `agent.token`. Later starts unseal automatically.
+
+**This is not isolation from the agents.** In one container, agents run as the same
+user as the vault and can read `init.json`. What you get is a central store with an
+API, audit, scoped tokens and encryption at rest. To keep the keys away from the
+agents, run the vault as its own container on a private network — the same image
+with `command: h-bao run`, `BAO_LISTEN=0.0.0.0:8200` and `BAO_AUTO_UNSEAL=0`, unsealed
+by hand with `bao operator unseal` — and give the agents' container only the agent
+token (`docker compose exec vault h-bao token agent`). The listener is plain HTTP, so
+keep it on localhost or a private network.
+
+One container, everything:
+
+```yaml
+services:
+  dev:
+    image: ghcr.io/h-network/base:latest
+    environment: [GITEA_ENABLED=1, BAO_ENABLED=1]
+    volumes:
+      - addons:/home/ubuntu/.addons
+      - bao-data:/home/ubuntu/.local/share/bao
+      - gitea-data:/home/ubuntu/.local/share/gitea
+      - addons:/home/ubuntu/.addons    # keeps the downloaded gitea binary
+```
+
+| variable | |
+|---|---|
+| `BAO_ENABLED` | `0` (default) off; `1` installs (if needed) and starts OpenBao on boot via `h-entrypoint` |
+| `BAO_LISTEN` | listen `address:port` (default `127.0.0.1:8200`) |
+| `BAO_ADDR` | address `h-bao env` prints for clients (default: the local listener) |
+| `BAO_AUTO_UNSEAL` | `1` (default) unseals from `init.json` on start; `0` leaves it sealed |
+| `BAO_AGENT_PATH` | KV path the agents' token can read (default `secret/agents`) |
+| `BAO_AGENT_TOKEN_TTL` | agents' token lifetime (default `8760h`; a new one is minted when it lapses) |
+| `BAO_DATA_DIR` | storage, keys and logs (default `~/.local/share/bao`) |
+| `BAO_CONFIG` | path to a user-managed `bao.hcl` (disables auto-generation) |
+| `BAO_LOG_LEVEL` | `trace`, `debug`, `info`, `warn` (default), `error` |
+
 ### `h-gitea` — optional minimal local Gitea server (off by default)
 
 A stripped-down, self-contained Gitea server (SQLite, offline mode, dark theme,
-custom `h-network/base` logos, and the `gt` CLI) is installed in the image but
-**disabled by default**. When you use this image in another project (for
+custom `h-network/base` logos, and the `gt` CLI), installed on demand with
+`h-addon install gitea` and **off until started**. When you use this image in another project (for
 example, as a dedicated air-gapped local Git server you can also inspect in a
 browser), enable it via `GITEA_ENABLED=1` and define connectivity (ports,
 networks, URL, persistence) in that project's `compose.yaml`:
@@ -289,7 +374,7 @@ h-gitea run      # run in foreground (useful as a dedicated container CMD)
 
 | variable | |
 |---|---|
-| `GITEA_ENABLED` | `0` (default) off; `1` starts Gitea on container boot via `h-entrypoint` |
+| `GITEA_ENABLED` | `0` (default) off; `1` installs (if needed) and starts Gitea on container boot via `h-entrypoint` |
 | `GITEA_HTTP_ADDR` | bind address (default `0.0.0.0`) |
 | `GITEA_HTTP_PORT` | HTTP listen port (default `3000`) |
 | `GITEA_DOMAIN` | external domain (default `localhost`) |
@@ -424,8 +509,10 @@ NOTICE                      what the licence covers, and what it does not
 TRADEMARKS.md               trademark policy for the project name
 compose.yaml                build + run, named volumes
 h-app/smoketest.sh          → /usr/local/bin/smokeTest, and run during the build
+h-app/addon.sh              → /usr/local/bin/h-addon, installs the optional gitea/bao servers
 h-app/gitea.sh              → /usr/local/bin/h-gitea, manages optional minimal Gitea
-h-app/entrypoint.sh         → /usr/local/bin/h-entrypoint (pass-through unless GITEA_ENABLED=1)
+h-app/bao.sh                → /usr/local/bin/h-bao, manages optional minimal OpenBao
+h-app/entrypoint.sh         → /usr/local/bin/h-entrypoint (pass-through unless GITEA_ENABLED=1 / BAO_ENABLED=1)
 h-app/gitea/custom/         → /usr/share/h-gitea/custom/ (custom logos + minimal home template)
 h-app/tmux.conf             → ~/.tmux.conf (branded status badge + window title)
 h-app/motd                  → /usr/local/bin/h-motd, the login banner
@@ -469,8 +556,9 @@ packages. That split is what makes a rebuild the way to refresh things.
 | [Codex CLI](https://github.com/openai/codex) | `codex` | via h-agent's installer (version pinned by h-agent) | Apache 2.0 |
 | [Antigravity CLI](https://antigravity.google/) | `agy` | via h-agent's installer (latest) | Google Antigravity Terms |
 | [GitHub CLI](https://github.com/cli/cli) | `gh` | GitHub's apt repo (installed by base) | MIT |
-| [Gitea](https://github.com/go-gitea/gitea) | `gitea` (optional local Git server, off by default) | GitHub release binary + SHA-256 (pinned by `GITEA_VERSION`) | MIT |
-| [Gitea CLI](https://gitea.com/gitea/cli) | `gt` | upstream installer + SHA-256 (pinned by `GITEA_CLI_VERSION`) | MIT |
+| [Gitea](https://github.com/go-gitea/gitea) | `gitea` (optional add-on: local Git server) | `h-addon`: GitHub release binary + SHA-256 (pinned by `GITEA_VERSION`) | MIT |
+| [Gitea CLI](https://gitea.com/gitea/cli) | `gt` (optional add-on) | `h-addon`: upstream installer (pinned by `GITEA_CLI_VERSION`) | MIT |
+| [OpenBao](https://github.com/openbao/openbao) | `bao` (optional add-on: secrets server) | `h-addon`: GitHub release binary + SHA-256 (pinned by `BAO_VERSION`) | MPL 2.0 |
 | [Ubuntu 24.04](https://ubuntu.com/) | base image + packages | Docker Hub / apt (base) | mixed, per-package |
 
 Because the CLIs now come through h-agent, `H_AGENT_VERSION` pins the **entire**
@@ -489,9 +577,9 @@ grant. Full terms are in [`NOTICE`](NOTICE).
 governed by [`TRADEMARKS.md`](TRADEMARKS.md).
 
 That covers this repository's own files — the Dockerfile, `smokeTest`,
-`h-gitea`, `h-entrypoint`, custom Gitea assets, and the tmux config. It does
+`h-addon`, `h-gitea`, `h-bao`, `h-entrypoint`, custom Gitea assets, and the tmux config. It does
 **not** cover what the build installs into the image: Ubuntu's packages, `gh`,
-`gitea`, `gt`, the [h-agent](#-imported-projects) helpers, and the three agent
+the optional `gitea`, `gt` and `bao` add-ons, the [h-agent](#-imported-projects) helpers, and the three agent
 CLIs all keep their own terms. [`NOTICE`](NOTICE) has the details, and the
 licence files ship inside the image at `/usr/share/doc/h-network-base/`.
 
