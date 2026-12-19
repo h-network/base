@@ -482,7 +482,9 @@ h-agent's `main` otherwise. CI builds of `develop` (including `:develop` and, wh
 version tags use h-agent's `main`. The hourly watcher
 refreshes `:develop` and `:latest` when h-agent's `develop` moves, and starts a build
 of base's `main` (refreshing `:main`) when h-agent's `main` moves, so a new h-agent
-reaches the matching image within about an hour. `h-agent` is an h-network project like this one, but licensed on its
+reaches the matching image within about an hour. A plain `docker compose build`
+re-fetches h-agent when its ref has moved (only that layer and the ones after it
+rebuild), so there is no need for `--no-cache`. `h-agent` is an h-network project like this one, but licensed on its
 own separate terms (PolyForm Noncommercial), not under this repository's Apache
 grant. Full terms are in [`NOTICE`](NOTICE).
 
