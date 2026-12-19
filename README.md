@@ -477,7 +477,9 @@ Because the CLIs now come through h-agent, `H_AGENT_VERSION` pins the **entire**
 agent layer — CLI versions, helper scripts and seeded config — to a single
 h-agent commit, so a given build is reproducible. Build with
 `--build-arg H_AGENT_VERSION=<tag-or-commit>` to pin it; it tracks `main`
-otherwise. `h-agent` is an h-network project like this one, but licensed on its
+otherwise. A plain `docker compose build` re-fetches h-agent when its
+ref has moved (only that layer and the ones after it rebuild), so there is no need
+for `--no-cache`. `h-agent` is an h-network project like this one, but licensed on its
 own separate terms (PolyForm Noncommercial), not under this repository's Apache
 grant. Full terms are in [`NOTICE`](NOTICE).
 

@@ -11,6 +11,19 @@
 # --dangerously-skip-permissions under root). Lightweight pass-through
 # entrypoint (no uid juggling): uid 1000 is the first user on a stock Ubuntu
 # host, so bind mounts line up.
+
+# Throwaway stage that exists only to make the h-agent layer below rebuild when
+# h-agent moves. That layer's RUN text is the same for every h-agent commit, so
+# a plain `docker build` would otherwise reuse a stale one forever. BuildKit
+# fetches h-agent's ref tarball on every build and keys this stage's cache on
+# its content; only the 64-character hash leaves the stage, so nothing from the
+# tarball ends up in the image. (CI also passes the resolved SHA, which changes
+# the URL.)
+FROM ubuntu:24.04 AS agent-ref
+ARG H_AGENT_VERSION=main
+ADD https://github.com/h-network/h-agent/archive/${H_AGENT_VERSION}.tar.gz /ref.tar.gz
+RUN sha256sum /ref.tar.gz | cut -d' ' -f1 > /ref
+
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -103,7 +116,10 @@ USER ubuntu
 ENV HOME=/home/ubuntu
 ENV PATH="/home/ubuntu/.local/bin:${PATH}"
 ARG H_AGENT_VERSION=main
+# Cache key only — see the agent-ref stage at the top. Removed again below.
+COPY --from=agent-ref --chown=ubuntu:ubuntu /ref /tmp/h-agent-ref
 RUN cd /workspace \
+    && rm -f /tmp/h-agent-ref \
     && curl -fsSL "https://raw.githubusercontent.com/h-network/h-agent/${H_AGENT_VERSION}/install.sh" \
        | H_AGENT_VERSION="${H_AGENT_VERSION}" PREFIX="$HOME/.local" bash
 
