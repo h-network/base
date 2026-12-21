@@ -3,12 +3,15 @@
 #
 # Build the dev image and publish it to GHCR.
 #
-# Runs on every push to main (publishes :main and :latest) and on version tags
+# Runs on every push to main or develop (publishes :main / :develop, and :latest
+# from the default branch) and on version tags
 # (publishes :X.Y.Z, :X and :latest). Free on this repo — Actions minutes and
 # GHCR storage are unmetered for public repositories.
 #
 # It also watches h-agent on a schedule: every run resolves h-agent's current
-# main commit and builds the image pinned to it (H_AGENT_VERSION below), which
+# commit and builds the image pinned to it. Builds of develop (pushes, PRs into
+# develop, the schedule) use h-agent's develop branch; main and version tags use
+# h-agent's main. The pin (H_AGENT_VERSION below)
 # both busts the Docker layer cache for the `RUN curl ... install.sh` step — so
 # the new h-agent is actually refetched — and records which h-agent commit the
 # image was built from. On a scheduled run the build is skipped when that
@@ -54,13 +57,24 @@ jobs:
       # ref needs no credentials. On every event the build pins to this exact
       # h-agent commit, so the image is reproducible and the install.sh layer
       # cache is keyed to it.
-      - name: Resolve h-agent main commit
+      - name: Resolve h-agent commit
         id: hagent
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          ref="$(git ls-remote "$UPSTREAM" refs/heads/main | cut -f1)"
-          [ -n "$ref" ] || { echo "could not resolve h-agent main" >&2; exit 1; }
+          # develop (a push, a PR into it, the hourly schedule) tracks h-agent's
+          # develop; main and version tags track h-agent's main.
+          if [ "$EVENT" = "pull_request" ]; then branch="$BASE_REF"
+          elif [ "$REF_TYPE" = "tag" ]; then branch=main
+          else branch="$REF_NAME"; fi
+          [ "$branch" = "develop" ] || branch=main
+          ref="$(git ls-remote "$UPSTREAM" "refs/heads/$branch" | cut -f1)"
+          [ -n "$ref" ] || { echo "could not resolve h-agent $branch" >&2; exit 1; }
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "h-agent main is at $ref"
+          echo "h-agent $branch is at $ref"
 
       # Have we already built this h-agent commit? A cache hit on this key means
       # yes. The marker file is written only when we decide to build, and the

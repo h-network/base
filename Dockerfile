@@ -97,7 +97,8 @@ RUN echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu \
 # the agent layer belongs to this unprivileged user regardless.)
 #
 # H_AGENT_VERSION pins the whole agent layer — CLIs, scripts and config — to a
-# single h-agent commit for a reproducible image; it tracks main by default.
+# single h-agent commit for a reproducible image; it tracks main by default. CI
+# passes the commit of h-agent's develop for develop builds, of main otherwise.
 # h-agent is licensed separately (PolyForm Noncommercial 1.0.0) — see NOTICE.
 USER ubuntu
 ENV HOME=/home/ubuntu
