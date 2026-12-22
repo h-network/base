@@ -476,8 +476,10 @@ packages. That split is what makes a rebuild the way to refresh things.
 Because the CLIs now come through h-agent, `H_AGENT_VERSION` pins the **entire**
 agent layer — CLI versions, helper scripts and seeded config — to a single
 h-agent commit, so a given build is reproducible. Build with
-`--build-arg H_AGENT_VERSION=<tag-or-commit>` to pin it; it tracks `main`
-otherwise. `h-agent` is an h-network project like this one, but licensed on its
+`--build-arg H_AGENT_VERSION=<tag-or-commit>` to pin it; a local build tracks
+h-agent's `main` otherwise. CI builds of `develop` (including `:develop` and, while
+`develop` is the default branch, `:latest`) use h-agent's `develop`; `main` and
+version tags use h-agent's `main`. `h-agent` is an h-network project like this one, but licensed on its
 own separate terms (PolyForm Noncommercial), not under this repository's Apache
 grant. Full terms are in [`NOTICE`](NOTICE).
 
