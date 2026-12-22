@@ -16,7 +16,8 @@
 # the new h-agent is actually refetched — and records which h-agent commit the
 # image was built from. On a scheduled run the build is skipped when that
 # commit has not changed since the last build, so an unchanged poll costs only
-# a few seconds and publishes nothing. This needs no cross-repo token: reading a
+# a few seconds and publishes nothing. Scheduled runs only exist on the default
+# branch, so the separate watch-main job below does the same for :main. This needs no cross-repo token: reading a
 # public repo's commit is unauthenticated, and the rebuild is this same repo's
 # own workflow. It generalizes to any upstream repo, not just one you own.
 #
@@ -157,3 +158,55 @@ jobs:
           # cache saves the apt layers, not the CLI layer.
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Scheduled workflows only run on the default branch (develop), so the build
+  # above never refreshes :main when h-agent's main moves. This job does: it
+  # compares the h-agent commit recorded on the published :main image with
+  # h-agent's main and, when they differ, dispatches one build of this
+  # repository's main branch (which resolves h-agent main and publishes :main).
+  # Skipped when a main build is already queued or running, so a failing build
+  # is not re-dispatched on top of itself.
+  watch-main:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Rebuild main when h-agent main has moved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          want="$(git ls-remote "$UPSTREAM" refs/heads/main | cut -f1)"
+          [ -n "$want" ] || { echo "could not resolve h-agent main" >&2; exit 1; }
+
+          # The label of the published :main image (public: anonymous pull token).
+          api="https://ghcr.io/v2/${GITHUB_REPOSITORY,,}"
+          token="$(curl -fsS "https://ghcr.io/token?scope=repository:${GITHUB_REPOSITORY,,}:pull" | jq -r .token)"
+          auth="Authorization: Bearer $token"
+          have=""
+          if index="$(curl -fsS -H "$auth" -H 'Accept: application/vnd.oci.image.index.v1+json' "$api/manifests/main")"; then
+            digest="$(jq -r '[.manifests[] | select(.platform.os=="linux" and .platform.architecture=="amd64")][0].digest // empty' <<<"$index")"
+            if [ -n "$digest" ]; then
+              cfg="$(curl -fsS -H "$auth" -H 'Accept: application/vnd.oci.image.manifest.v1+json' "$api/manifests/$digest" | jq -r .config.digest)"
+              have="$(curl -fsSL -H "$auth" "$api/blobs/$cfg" | jq -r '.config.Labels["h-network.base.h-agent-revision"] // ""')"
+            fi
+          fi
+
+          echo "h-agent main: $want"
+          echo "on ${image}:main: ${have:-none}"
+          if [ "$have" = "$want" ]; then
+            echo ":main is current — nothing to do."
+            exit 0
+          fi
+
+          running="$(gh run list --workflow build.yml --branch main --json status \
+            --jq '[.[] | select(.status=="queued" or .status=="in_progress")] | length')"
+          if [ "$running" != "0" ]; then
+            echo "a build of main is already queued or running — not dispatching another."
+            exit 0
+          fi
+          echo "dispatching a build of main"
+          gh workflow run build.yml --ref main

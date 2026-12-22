@@ -479,7 +479,10 @@ h-agent commit, so a given build is reproducible. Build with
 `--build-arg H_AGENT_VERSION=<tag-or-commit>` to pin it; a local build tracks
 h-agent's `main` otherwise. CI builds of `develop` (including `:develop` and, while
 `develop` is the default branch, `:latest`) use h-agent's `develop`; `main` and
-version tags use h-agent's `main`. `h-agent` is an h-network project like this one, but licensed on its
+version tags use h-agent's `main`. The hourly watcher
+refreshes `:develop` and `:latest` when h-agent's `develop` moves, and starts a build
+of base's `main` (refreshing `:main`) when h-agent's `main` moves, so a new h-agent
+reaches the matching image within about an hour. `h-agent` is an h-network project like this one, but licensed on its
 own separate terms (PolyForm Noncommercial), not under this repository's Apache
 grant. Full terms are in [`NOTICE`](NOTICE).
 
