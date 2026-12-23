@@ -35,9 +35,11 @@ on:
     branches: [main, develop]
   workflow_dispatch:
   schedule:
-    # Hourly watch of h-agent. Cheap: an unchanged commit skips the build (see
+    # Watch of h-agent every 20 minutes. Cheap: an unchanged commit skips the build (see
     # the "Decide" step). Adjust the cadence here — it only affects latency.
-    - cron: '17 * * * *'
+    # Off the :00/:20/:40 marks, where GitHub's scheduler is busiest. GitHub may
+    # still delay or skip a run under load, so this is a best-effort cadence.
+    - cron: '7,27,47 * * * *'
 
 env:
   REGISTRY: ghcr.io
@@ -66,7 +68,7 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           BASE_REF: ${{ github.base_ref }}
         run: |
-          # develop (a push, a PR into it, the hourly schedule) tracks h-agent's
+          # develop (a push, a PR into it, the schedule) tracks h-agent's
           # develop; main and version tags track h-agent's main.
           if [ "$EVENT" = "pull_request" ]; then branch="$BASE_REF"
           elif [ "$REF_TYPE" = "tag" ]; then branch=main
