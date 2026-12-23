@@ -480,10 +480,10 @@ h-agent commit, so a given build is reproducible. Build with
 the h-agent branch that matches the base branch you checked out (`develop` builds
 h-agent's `develop`, `main` builds its `main`). CI builds of `develop` (including `:develop` and, while
 `develop` is the default branch, `:latest`) use h-agent's `develop`; `main` and
-version tags use h-agent's `main`. The hourly watcher
+version tags use h-agent's `main`. The scheduled watcher (every 20 minutes)
 refreshes `:develop` and `:latest` when h-agent's `develop` moves, and starts a build
 of base's `main` (refreshing `:main`) when h-agent's `main` moves, so a new h-agent
-reaches the matching image within about an hour. A plain `docker compose build`
+reaches the matching image soon after (GitHub may delay scheduled runs). A plain `docker compose build`
 re-fetches h-agent when its ref has moved (only that layer and the ones after it
 rebuild), so there is no need for `--no-cache`. `h-agent` is an h-network project like this one, but licensed on its
 own separate terms (PolyForm Noncommercial), not under this repository's Apache
