@@ -477,7 +477,8 @@ Because the CLIs now come through h-agent, `H_AGENT_VERSION` pins the **entire**
 agent layer — CLI versions, helper scripts and seeded config — to a single
 h-agent commit, so a given build is reproducible. Build with
 `--build-arg H_AGENT_VERSION=<tag-or-commit>` to pin it; a local build tracks
-h-agent's `main` otherwise. CI builds of `develop` (including `:develop` and, while
+the h-agent branch that matches the base branch you checked out (`develop` builds
+h-agent's `develop`, `main` builds its `main`). CI builds of `develop` (including `:develop` and, while
 `develop` is the default branch, `:latest`) use h-agent's `develop`; `main` and
 version tags use h-agent's `main`. The hourly watcher
 refreshes `:develop` and `:latest` when h-agent's `develop` moves, and starts a build

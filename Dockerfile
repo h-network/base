@@ -12,6 +12,12 @@
 # entrypoint (no uid juggling): uid 1000 is the first user on a stock Ubuntu
 # host, so bind mounts line up.
 
+# Which h-agent branch a plain build installs. This is the one line that differs
+# between branches: develop follows h-agent's develop, main follows h-agent's
+# main (a promotion does not touch it again once main has its own value, because
+# only one side changes it). CI overrides it with the resolved commit SHA.
+ARG H_AGENT_VERSION=develop
+
 # Throwaway stage that exists only to make the h-agent layer below rebuild when
 # h-agent moves. That layer's RUN text is the same for every h-agent commit, so
 # a plain `docker build` would otherwise reuse a stale one forever. BuildKit
@@ -20,7 +26,7 @@
 # tarball ends up in the image. (CI also passes the resolved SHA, which changes
 # the URL.)
 FROM ubuntu:24.04 AS agent-ref
-ARG H_AGENT_VERSION=main
+ARG H_AGENT_VERSION
 ADD https://github.com/h-network/h-agent/archive/${H_AGENT_VERSION}.tar.gz /ref.tar.gz
 RUN sha256sum /ref.tar.gz | cut -d' ' -f1 > /ref
 
@@ -110,13 +116,13 @@ RUN echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu \
 # the agent layer belongs to this unprivileged user regardless.)
 #
 # H_AGENT_VERSION pins the whole agent layer — CLIs, scripts and config — to a
-# single h-agent commit for a reproducible image; it tracks main by default. CI
+# single h-agent commit for a reproducible image; it follows the branch by default. CI
 # passes the commit of h-agent's develop for develop builds, of main otherwise.
 # h-agent is licensed separately (PolyForm Noncommercial 1.0.0) — see NOTICE.
 USER ubuntu
 ENV HOME=/home/ubuntu
 ENV PATH="/home/ubuntu/.local/bin:${PATH}"
-ARG H_AGENT_VERSION=main
+ARG H_AGENT_VERSION
 # Cache key only — see the agent-ref stage at the top. Removed again below.
 COPY --from=agent-ref --chown=ubuntu:ubuntu /ref /tmp/h-agent-ref
 RUN cd /workspace \
