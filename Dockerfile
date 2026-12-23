@@ -16,7 +16,7 @@
 # between branches: develop follows h-agent's develop, main follows h-agent's
 # main (a promotion does not touch it again once main has its own value, because
 # only one side changes it). CI overrides it with the resolved commit SHA.
-ARG H_AGENT_VERSION=develop
+ARG H_AGENT_VERSION=main
 
 # Throwaway stage that exists only to make the h-agent layer below rebuild when
 # h-agent moves. That layer's RUN text is the same for every h-agent commit, so
