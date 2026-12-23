@@ -66,10 +66,24 @@ check "gitea custom home logo is installed" test -s /usr/share/h-gitea/custom/pu
 # Config the CLIs read at startup. Malformed JSON here is not a parse error the
 # user sees — the CLI falls back to defaults or stops on the dialog these files
 # exist to suppress.
-check "~/.claude.json parses as JSON" jq -e . "$HOME/.claude.json"
-check "~/.claude/settings.json parses as JSON" jq -e . "$HOME/.claude/settings.json"
-check "~/.codex/config.toml parses as TOML" \
-    python3 -c "import tomllib,sys; tomllib.load(open(sys.argv[1],'rb'))" "$HOME/.codex/config.toml"
+# h-agent's main seeds these under ~/.claude and ~/.codex; its develop moved them
+# to ~/.config/h-agent/accounts/<cli>/default/. Check whichever layout is there
+# (the first path if neither is, so the failure names a sensible file).
+acct="$HOME/.config/h-agent/accounts"
+first_file() {
+    local f
+    for f in "$@"; do
+        [ -f "$f" ] && { printf '%s' "$f"; return; }
+    done
+    printf '%s' "$1"
+}
+claude_json="$(first_file "$HOME/.claude.json" "$acct/claude/default/.claude.json")"
+claude_settings="$(first_file "$HOME/.claude/settings.json" "$acct/claude/default/settings.json")"
+codex_config="$(first_file "$HOME/.codex/config.toml" "$acct/codex/default/config.toml")"
+check "${claude_json/#"$HOME"/\~} parses as JSON" jq -e . "$claude_json"
+check "${claude_settings/#"$HOME"/\~} parses as JSON" jq -e . "$claude_settings"
+check "${codex_config/#"$HOME"/\~} parses as TOML" \
+    python3 -c "import tomllib,sys; tomllib.load(open(sys.argv[1],'rb'))" "$codex_config"
 
 echo
 if [ "$fails" -ne 0 ]; then

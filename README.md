@@ -476,8 +476,16 @@ packages. That split is what makes a rebuild the way to refresh things.
 Because the CLIs now come through h-agent, `H_AGENT_VERSION` pins the **entire**
 agent layer — CLI versions, helper scripts and seeded config — to a single
 h-agent commit, so a given build is reproducible. Build with
-`--build-arg H_AGENT_VERSION=<tag-or-commit>` to pin it; it tracks `main`
-otherwise. `h-agent` is an h-network project like this one, but licensed on its
+`--build-arg H_AGENT_VERSION=<tag-or-commit>` to pin it; a local build tracks
+the h-agent branch that matches the base branch you checked out (`develop` builds
+h-agent's `develop`, `main` builds its `main`). CI builds of `develop` (including `:develop` and, while
+`develop` is the default branch, `:latest`) use h-agent's `develop`; `main` and
+version tags use h-agent's `main`. The hourly watcher
+refreshes `:develop` and `:latest` when h-agent's `develop` moves, and starts a build
+of base's `main` (refreshing `:main`) when h-agent's `main` moves, so a new h-agent
+reaches the matching image within about an hour. A plain `docker compose build`
+re-fetches h-agent when its ref has moved (only that layer and the ones after it
+rebuild), so there is no need for `--no-cache`. `h-agent` is an h-network project like this one, but licensed on its
 own separate terms (PolyForm Noncommercial), not under this repository's Apache
 grant. Full terms are in [`NOTICE`](NOTICE).
 
